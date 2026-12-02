@@ -58,3 +58,19 @@ build:
 smoke-test:
   extends: .smoke-test
   needs: ["build"]
+  # The image has no address defaults and @cloistr/collab-common fails
+  # closed: with no CLOISTR_* the /config.js is empty and the page refuses to
+  # start. Give the smoke container staging-shaped values, as a deployment
+  # would. Job variables reach the service container.
+  variables:
+    CLOISTR_RELAY_URL: "wss://relay.staging.cloistr.xyz"
+    CLOISTR_SIGNER_URL: "https://signer.staging.cloistr.xyz"
+    CLOISTR_BLOSSOM_URL: "https://files.staging.cloistr.xyz"
+    CLOISTR_DISCOVERY_URL: "https://discover.staging.cloistr.xyz"
+    CLOISTR_APP_URL: "https://slides.staging.cloistr.xyz"
+    CLOISTR_ENVIRONMENT: "staging"
+  # The shared smoke script, then a check that /config.js is complete and the
+  # page shows no #cloistr-config-error (scripts/smoke-config-check.cjs).
+  script:
+    - node /tmp/smoke.js
+    - node scripts/smoke-config-check.cjs

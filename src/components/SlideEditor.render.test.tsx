@@ -1,5 +1,18 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest'
+
+// The app reads /config.js through @cloistr/collab-common when it is imported,
+// and collab-common fails closed (0.9): with no config the import throws.
+// Supply a complete test config first; vi.hoisted runs before the imports.
+vi.hoisted(() => {
+  ;(window as unknown as { __CLOISTR_CONFIG__: Record<string, string> }).__CLOISTR_CONFIG__ = {
+    relayUrl: 'wss://relay.test.invalid',
+    blossomUrl: 'https://files.test.invalid',
+    discoveryUrl: 'https://discover.test.invalid',
+    signerUrl: 'https://signer.test.invalid',
+    environment: 'test',
+  }
+})
 import { render, screen, cleanup } from '@testing-library/react'
 
 /**
