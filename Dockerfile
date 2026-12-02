@@ -5,9 +5,11 @@ ARG NPM_TOKEN
 RUN echo "//git.coldforge.xyz/api/v4/projects/44/packages/npm/:_authToken=${NPM_TOKEN}" >> .npmrc
 RUN npm ci
 COPY . .
-# Vite env vars (must be set before build)
-ARG VITE_RELAY_URL=wss://relay.cloistr.xyz
-ARG VITE_BLOSSOM_URL=https://files.cloistr.xyz
+# Vite env vars (must be set before build). No defaults: the runtime
+# /config.js is the source of addresses, and a baked production value here
+# would be a silent fallback to production.
+ARG VITE_RELAY_URL
+ARG VITE_BLOSSOM_URL
 ENV VITE_RELAY_URL=${VITE_RELAY_URL}
 ENV VITE_BLOSSOM_URL=${VITE_BLOSSOM_URL}
 RUN npm run build
@@ -27,19 +29,21 @@ COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 # otherwise.
 COPY 18-cloistr-trim-url-slashes.envsh /docker-entrypoint.d/18-cloistr-trim-url-slashes.envsh
 
-# Production values as defaults, so an image given no environment resolves to
-# production. That is what makes this safe to adopt on a live service: unset
-# means production, structurally, rather than by anyone remembering to set it.
+# NO defaults: the deployment (cloistr-config) sets every CLOISTR_* value. They
+# are declared EMPTY, not left unset, because the entrypoint substitutes only
+# variables that exist; an unset one would be served as the literal
+# "${CLOISTR_...}". Empty, /config.js carries no addresses and the page fails
+# closed instead of reaching production.
 #
 # The filter is NOT optional. Without it the substitution tool replaces every
 # $NAME it recognises as a defined environment variable, and the serving config
 # contains nginx's own $uri.
-ENV CLOISTR_RELAY_URL=wss://relay.cloistr.xyz \
-    CLOISTR_SIGNER_URL=https://signer.cloistr.xyz \
-    CLOISTR_BLOSSOM_URL=https://files.cloistr.xyz \
-    CLOISTR_DISCOVERY_URL=https://discover.cloistr.xyz \
-    CLOISTR_APP_URL=https://slides.cloistr.xyz \
-    CLOISTR_ENVIRONMENT=production \
+ENV CLOISTR_RELAY_URL="" \
+    CLOISTR_SIGNER_URL="" \
+    CLOISTR_BLOSSOM_URL="" \
+    CLOISTR_DISCOVERY_URL="" \
+    CLOISTR_APP_URL="" \
+    CLOISTR_ENVIRONMENT="" \
     NGINX_ENVSUBST_FILTER=^CLOISTR_
 
 EXPOSE 8080
