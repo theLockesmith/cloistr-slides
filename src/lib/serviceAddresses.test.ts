@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { resolveServiceAddresses } from './serviceAddresses'
+import { RuntimeConfigError } from '@cloistr/collab-common/config'
 
 /**
  * Why this test exists.
@@ -16,8 +17,6 @@ import { resolveServiceAddresses } from './serviceAddresses'
  */
 const GLOBAL = '__CLOISTR_CONFIG__'
 
-const PRODUCTION_RELAY = 'wss://relay.cloistr.xyz'
-const PRODUCTION_SIGNER = 'https://signer.cloistr.xyz'
 
 function setRuntimeConfig(value: unknown): void {
   ;(globalThis as any).window = { [GLOBAL]: value }
@@ -41,17 +40,27 @@ afterEach(() => {
   delete (globalThis as any).window
 })
 
-describe('with no runtime configuration, which is production', () => {
-  it('still uses the production relay', () => {
-    expect(resolveServiceAddresses().relayUrl).toBe(PRODUCTION_RELAY)
+describe('with no runtime configuration', () => {
+  // Fail closed (@cloistr/collab-common 0.9): no /config.js means no address
+  // at all, never a silent fallback to production.
+  it('refuses to resolve any address instead of using production', () => {
+    expect(() => resolveServiceAddresses()).toThrow(RuntimeConfigError)
   })
 
-  it('still uses the production signer', () => {
-    expect(resolveServiceAddresses().signerUrl).toBe(PRODUCTION_SIGNER)
-  })
-
-  it('reports production as the environment', () => {
-    expect(resolveServiceAddresses().environment).toBe('production')
+  it('names every value that is missing', () => {
+    let error: unknown
+    try {
+      resolveServiceAddresses()
+    } catch (e) {
+      error = e
+    }
+    expect((error as RuntimeConfigError).keys).toEqual([
+      'relayUrl',
+      'blossomUrl',
+      'discoveryUrl',
+      'signerUrl',
+      'environment',
+    ])
   })
 })
 
@@ -104,17 +113,21 @@ describe('with a staging runtime configuration', () => {
 })
 
 describe('partial configuration', () => {
-  it('overrides only what it names and leaves the rest at production', () => {
+  it('refuses a partial configuration, naming what is missing, instead of filling the rest from production', () => {
     setRuntimeConfig({ relayUrl: 'wss://relay.staging.cloistr.xyz' })
-    const resolved = resolveServiceAddresses()
-    expect(resolved.relayUrl).toBe('wss://relay.staging.cloistr.xyz')
-    expect(resolved.signerUrl).toBe(PRODUCTION_SIGNER)
+    expect(() => resolveServiceAddresses()).toThrow(
+      /blossomUrl, discoveryUrl, signerUrl, environment/,
+    )
   })
 
-  it('treats an empty value as absent, because unset variables substitute to empty strings', () => {
-    setRuntimeConfig({ relayUrl: '', signerUrl: '' })
-    const resolved = resolveServiceAddresses()
-    expect(resolved.relayUrl).toBe(PRODUCTION_RELAY)
-    expect(resolved.signerUrl).toBe(PRODUCTION_SIGNER)
+  it('treats an empty value as missing, because unset variables substitute to empty strings', () => {
+    setRuntimeConfig({
+      relayUrl: '',
+      blossomUrl: 'https://files.staging.cloistr.xyz',
+      discoveryUrl: 'https://discover.staging.cloistr.xyz',
+      signerUrl: '',
+      environment: 'staging',
+    })
+    expect(() => resolveServiceAddresses()).toThrow(/relayUrl, signerUrl/)
   })
 })
